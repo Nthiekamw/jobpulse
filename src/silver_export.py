@@ -41,10 +41,10 @@ silver = offres.select(
     ).otherwise(None).alias("type_contrat_normalise")
 ).dropDuplicates(["source", "id_offre"])
 
-fichier_adzuna = (sorted(__import__("glob").glob("data/bronze/*/adzuna_page_1.json"))[-1] if __import__("glob").glob("data/bronze/*/adzuna_page_1.json") else "")
+fichiers_adzuna = sorted(__import__("glob").glob("data/bronze/*/adzuna_page_*.json"))
 
-if os.path.exists(fichier_adzuna):
-    adzuna_brut = spark.read.option("multiLine", True).json(fichier_adzuna)
+if fichiers_adzuna:
+    adzuna_brut = spark.read.option("multiLine", True).json(fichiers_adzuna)
     adzuna = adzuna_brut.select(F.explode("results").alias("offre")).select(
         F.col("offre.id").cast("string").alias("id_offre"),
         F.lit("adzuna").alias("source"),
@@ -68,7 +68,10 @@ if os.path.exists(fichier_adzuna):
         F.col("offre.category.label").cast("string").alias("categorie_source"),
         F.col("offre.salary_is_predicted").cast("string").alias("salaire_estime"),
         F.col("offre.contract_time").cast("string").alias("temps_travail"),
-        F.when(F.col("offre.contract_type") == "permanent", "CDI")
+        F.when(F.col("offre.title").rlike(r"(?i)\bCDI\b"), "CDI")
+         .when(F.col("offre.title").rlike(r"(?i)\bCDD\b"), "CDD")
+         .when(F.col("offre.title").rlike(r"(?i)int[eé]rim|travail temporaire"), "Intérim")
+         .when(F.col("offre.contract_type") == "permanent", "CDI")
          .when(F.col("offre.contract_type") == "contract", "Contrat temporaire à qualifier")
          .otherwise(None).alias("type_contrat_normalise")
     )
